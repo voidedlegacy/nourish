@@ -30,7 +30,7 @@ export default defineConfig({
           "dist/sw.js",
           `
  const key='nourish-${Date.now()}'
- self.addEventListener('install',e=>e.waitUntil(caches.open(key).then(c=>c.addAll(${JSON.stringify(files)}))))
+ self.addEventListener('install',e=>e.waitUntil(caches.open(key).then(c=>c.addAll(${JSON.stringify(files)})).then(()=>self.skipWaiting())))
  self.addEventListener('activate',e=>e.waitUntil(Promise.all([clients.claim(),caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('nourish-')&&k!==key).map(k=>caches.delete(k))))])))
  self.addEventListener('fetch',e=>{
  const u=new URL(e.request.url)

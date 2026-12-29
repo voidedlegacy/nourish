@@ -301,6 +301,27 @@ function App({ start, db }: { start: State; db: Food[] }) {
     [percent, mode] = useState(false),
     [strength, lift] = useState(false),
     [hours, duration] = useState("16");
+  const [theme, setTheme] = useState<"system" | "light" | "dark">(() => {
+    const saved = localStorage.getItem("nourish-theme");
+    return saved === "light" || saved === "dark" ? saved : "system";
+  });
+  const [sysDark, setSysDark] = useState(
+    () => window.matchMedia("(prefers-color-scheme: dark)").matches,
+  );
+  const dark = theme === "dark" || (theme === "system" && sysDark);
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (e: MediaQueryListEvent) => setSysDark(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  useEffect(() => {
+    localStorage.setItem("nourish-theme", theme);
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", dark ? "#0e1513" : "#10775e");
+  }, [theme, dark]);
   const dialog = useRef<HTMLDialogElement>(null),
     request = useRef(0);
   const { foods, n, workouts, goal, burn, left, log } = summary(s, date);
@@ -646,7 +667,7 @@ function App({ start, db }: { start: State; db: Food[] }) {
                   cy="60"
                   r="53"
                   fill="none"
-                  stroke="#e1f3eb"
+                  stroke="var(--ring-track)"
                   strokeWidth="10"
                 />
                 <circle
@@ -1193,8 +1214,24 @@ function App({ start, db }: { start: State; db: Food[] }) {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
   const settings = (
-    <section className="card">
-      <h2>Data & privacy</h2>
+    <>
+      <section className="card">
+        <h2>Appearance</h2>
+        <p>Choose a light, dark, or automatic system theme.</p>
+        <div className="actions">
+          {(["system", "light", "dark"] as const).map((modeName) => (
+            <button
+              key={modeName}
+              className={theme === modeName ? "primary" : ""}
+              onClick={() => setTheme(modeName)}
+            >
+              {modeName[0].toUpperCase() + modeName.slice(1)}
+            </button>
+          ))}
+        </div>
+      </section>
+      <section className="card">
+        <h2>Data & privacy</h2>
       <p>
         Your diary and photos are stored in this browser. Clearing site data
         removes them. Keep backups private. Online searches send only the query
@@ -1237,6 +1274,7 @@ function App({ start, db }: { start: State; db: Food[] }) {
         under ODbL. Check package labels for accuracy.
       </p>
     </section>
+    </>
   );
   function hit(f: Food, i: number) {
     return (
@@ -1850,9 +1888,19 @@ function App({ start, db }: { start: State; db: Food[] }) {
               </span>
               Nourish
             </div>
-            <div className="streak">
-              <Flame />
-              {streak(s.diary.map((f) => f.date))} day streak
+            <div className="row">
+              <button
+                className="themeBtn"
+                aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
+                title={dark ? "Switch to light theme" : "Switch to dark theme"}
+                onClick={() => setTheme(dark ? "light" : "dark")}
+              >
+                {dark ? <Sun /> : <Moon />}
+              </button>
+              <div className="streak">
+                <Flame />
+                {streak(s.diary.map((f) => f.date))} day streak
+              </div>
             </div>
           </div>
           <div className="heading">
