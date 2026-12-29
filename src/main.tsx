@@ -39,7 +39,15 @@ import {
   Activity,
   Salad,
   Ellipsis,
+  Sparkles,
+  Camera as CameraIcon,
 } from "lucide-react";
+import {
+  analyzeMealPhoto,
+  compressPhoto,
+  type AIProvider,
+  type ScannedFood,
+} from "./ai";
 import {
   initial,
   schema,
@@ -305,6 +313,26 @@ function App({ start, db }: { start: State; db: Food[] }) {
     const saved = localStorage.getItem("nourish-theme");
     return saved === "light" || saved === "dark" ? saved : "system";
   });
+  const [aiProvider, setAiProvider] = useState<AIProvider>(() =>
+    localStorage.getItem("nourish-ai-provider") === "openai"
+      ? "openai"
+      : "gemini",
+  );
+  const [aiKey, setAiKey] = useState(
+    () => localStorage.getItem("nourish-ai-key") ?? "",
+  );
+  const [aiDraftKey, setAiDraftKey] = useState("");
+  const [aiConfigOpen, setAiConfigOpen] = useState(false);
+  const [aiPhoto, setAiPhoto] = useState<{
+    base64: string;
+    mimeType: string;
+    dataUrl: string;
+  } | null>(null);
+  const [aiHint, setAiHint] = useState("");
+  const [aiItems, setAiItems] = useState<ScannedFood[]>([]);
+  const [aiNote, setAiNote] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiErr, setAiErr] = useState("");
   const [sysDark, setSysDark] = useState(
     () => window.matchMedia("(prefers-color-scheme: dark)").matches,
   );
@@ -387,6 +415,73 @@ function App({ start, db }: { start: State; db: Food[] }) {
     results([]);
     loading("");
     show("Log food");
+  }
+  function openAIScan(m = meal) {
+    pick(m);
+    setAiPhoto(null);
+    setAiItems([]);
+    setAiNote("");
+    setAiErr("");
+    setAiHint("");
+    setAiDraftKey(aiKey);
+    setAiConfigOpen(!aiKey);
+    show("AI photo scan");
+  }
+  async function runAIAnalysis(
+    photo = aiPhoto,
+    provider = aiProvider,
+    key = aiKey,
+    hint = aiHint,
+  ) {
+    if (!photo) return;
+    if (!key.trim()) {
+      setAiConfigOpen(true);
+      setAiErr("Add your Gemini or OpenAI API key first.");
+      return;
+    }
+    setAiBusy(true);
+    setAiErr("");
+    setAiNote("");
+    try {
+      const res = await analyzeMealPhoto({
+        base64: photo.base64,
+        mimeType: photo.mimeType,
+        provider,
+        apiKey: key,
+        hint,
+      });
+      setAiItems(res.items);
+      setAiNote(res.note ?? "");
+      if (!res.items.length && !res.note)
+        setAiNote("No food items detected. Try a clearer photo or add a note.");
+    } catch (e) {
+      setAiErr((e as Error).message || "Could not analyze photo.");
+    } finally {
+      setAiBusy(false);
+    }
+  }
+  async function handleAIPhoto(file?: File) {
+    if (!file) return;
+    setAiErr("");
+    setAiItems([]);
+    setAiNote("");
+    try {
+      const compressed = await compressPhoto(file);
+      setAiPhoto(compressed);
+      if (aiKey.trim()) void runAIAnalysis(compressed, aiProvider, aiKey, aiHint);
+    } catch (e) {
+      setAiErr((e as Error).message || "Could not load photo.");
+    }
+  }
+  function saveAISettings(nextProvider: AIProvider, nextKey: string) {
+    const trimmed = nextKey.trim();
+    setAiProvider(nextProvider);
+    setAiKey(trimmed);
+    localStorage.setItem("nourish-ai-provider", nextProvider);
+    if (trimmed) localStorage.setItem("nourish-ai-key", trimmed);
+    else localStorage.removeItem("nourish-ai-key");
+    setAiConfigOpen(false);
+    notify(trimmed ? "AI scanner key saved" : "AI scanner key cleared");
   }
   function builder(k: string, rows: Item[] = []) {
     build(k);
@@ -490,10 +585,16 @@ function App({ start, db }: { start: State; db: Food[] }) {
     </div>
   );
   const addFood = (
-    <button className="primary" onClick={() => search(0)}>
-      <Plus />
-      Log food
-    </button>
+    <div className="row">
+      <button className="aiBtn" onClick={() => openAIScan(meal)}>
+        <Sparkles />
+        AI scan
+      </button>
+      <button className="primary" onClick={() => search(0)}>
+        <Plus />
+        Log food
+      </button>
+    </div>
   );
   const macros = labels.slice(1, 4).map((l, i) => (
     <div className="macro" key={l}>
@@ -1231,6 +1332,66 @@ function App({ start, db }: { start: State; db: Food[] }) {
         </div>
       </section>
       <section className="card">
+        <h2>AI meal photo scanner</h2>
+        <p>
+          Snap a photo of any meal to estimate foods, portions, calories, and
+          macros. Your API key stays only in this browser and is sent directly
+          to your chosen AI provider.
+        </p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const v = Object.fromEntries(new FormData(e.currentTarget));
+            saveAISettings(
+              (v.provider === "openai" ? "openai" : "gemini") as AIProvider,
+              String(v.key ?? ""),
+            );
+          }}
+        >
+          <label>
+            Provider
+            <select name="provider" defaultValue={aiProvider}>
+              <option value="gemini">
+                Google Gemini 2.5 Flash (Free tier available)
+              </option>
+              <option value="openai">OpenAI GPT-4o mini</option>
+            </select>
+          </label>
+          <label>
+            API key
+            <input
+              name="key"
+              type="password"
+              defaultValue={aiKey}
+              placeholder="Paste API key (stored locally on this device)"
+              autoComplete="off"
+            />
+          </label>
+          <div className="actions">
+            <button className="primary">Save AI key</button>
+            {aiKey && (
+              <button
+                type="button"
+                onClick={() => saveAISettings(aiProvider, "")}
+              >
+                Clear key
+              </button>
+            )}
+          </div>
+        </form>
+        <small>
+          Need a free key? Create one at{" "}
+          <a
+            href="https://aistudio.google.com/apikey"
+            target="_blank"
+            rel="noreferrer"
+          >
+            aistudio.google.com/apikey
+          </a>
+          .
+        </small>
+      </section>
+      <section className="card">
         <h2>Data & privacy</h2>
       <p>
         Your diary and photos are stored in this browser. Clearing site data
@@ -1327,6 +1488,10 @@ function App({ start, db }: { start: State; db: Food[] }) {
       <small>Press Enter for Open Food Facts · UPC / EAN</small>
       {!kind && (
         <div className="actions">
+          <button onClick={() => openAIScan(meal)}>
+            <Sparkles />
+            AI photo scan
+          </button>
           <button onClick={() => show("Quick add")}>
             <Plus />
             Quick add
@@ -1775,8 +1940,252 @@ function App({ start, db }: { start: State; db: Food[] }) {
       )}
     </>
   );
+  const selectedAI = aiItems.filter((i) => i.checked);
+  const aiTotalCal = selectedAI.reduce((a, i) => a + i.n[0], 0);
+  const aiScanner = (
+    <>
+      {mealSelect()}
+      {!aiKey || aiConfigOpen ? (
+        <div className="aiCard">
+          <b>Connect an AI vision key (stays on your device)</b>
+          <small>
+            Google Gemini has a free tier — get a key at{" "}
+            <a
+              href="https://aistudio.google.com/apikey"
+              target="_blank"
+              rel="noreferrer"
+            >
+              aistudio.google.com/apikey
+            </a>
+            .
+          </small>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveAISettings(aiProvider, aiDraftKey);
+              if (aiPhoto && aiDraftKey.trim())
+                void runAIAnalysis(aiPhoto, aiProvider, aiDraftKey, aiHint);
+            }}
+          >
+            <label>
+              Provider
+              <select
+                value={aiProvider}
+                onChange={(e) =>
+                  setAiProvider(
+                    e.target.value === "openai" ? "openai" : "gemini",
+                  )
+                }
+              >
+                <option value="gemini">Google Gemini 2.5 Flash (Free)</option>
+                <option value="openai">OpenAI GPT-4o mini</option>
+              </select>
+            </label>
+            <label>
+              API key
+              <input
+                type="password"
+                value={aiDraftKey}
+                onChange={(e) => setAiDraftKey(e.target.value)}
+                placeholder="Paste your API key"
+                autoComplete="off"
+                required
+              />
+            </label>
+            <div className="actions">
+              <button className="primary">Save & continue</button>
+              {aiKey && (
+                <button type="button" onClick={() => setAiConfigOpen(false)}>
+                  Cancel
+                </button>
+              )}
+            </div>
+          </form>
+        </div>
+      ) : (
+        <div className="between" style={{ marginTop: 10 }}>
+          <small>
+            Using {aiProvider === "gemini" ? "Gemini 2.5 Flash" : "GPT-4o mini"}
+          </small>
+          <button
+            className="link"
+            onClick={() => {
+              setAiDraftKey(aiKey);
+              setAiConfigOpen(true);
+            }}
+          >
+            Change key
+          </button>
+        </div>
+      )}
+      <div className="actions">
+        <label className="fileBtn primary">
+          <CameraIcon />
+          Take photo
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={(e) => {
+              void handleAIPhoto(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+        </label>
+        <label className="fileBtn">
+          Choose photo
+          <input
+            type="file"
+            accept="image/*"
+            onChange={(e) => {
+              void handleAIPhoto(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+        </label>
+      </div>
+      <label>
+        Optional meal hint (improves estimates)
+        <input
+          type="text"
+          value={aiHint}
+          onChange={(e) => setAiHint(e.target.value)}
+          placeholder="e.g. Kwik Trip tenders, side of ranch"
+        />
+      </label>
+      {aiPhoto && (
+        <div style={{ marginTop: 12 }}>
+          <img src={aiPhoto.dataUrl} alt="Meal preview" />
+          <div className="actions">
+            <button
+              className="primary"
+              disabled={aiBusy}
+              onClick={() => void runAIAnalysis()}
+            >
+              <Sparkles />
+              {aiBusy
+                ? "Estimating meal…"
+                : aiItems.length
+                  ? "Re-analyze photo"
+                  : "Analyze photo"}
+            </button>
+          </div>
+        </div>
+      )}
+      {aiErr && (
+        <p role="alert" style={{ color: "#e57353" }}>
+          {aiErr}
+        </p>
+      )}
+      {aiNote && <p>{aiNote}</p>}
+      {aiItems.length > 0 && (
+        <>
+          <small>
+            Review or tweak estimates before logging (AI values are
+            approximations):
+          </small>
+          {aiItems.map((it, idx) => (
+            <div className="aiCard" key={idx}>
+              <div className="row">
+                <input
+                  type="checkbox"
+                  checked={it.checked}
+                  onChange={(e) =>
+                    setAiItems((prev) =>
+                      prev.map((row, j) =>
+                        j === idx ? { ...row, checked: e.target.checked } : row,
+                      ),
+                    )
+                  }
+                />
+                <input
+                  className="grow"
+                  aria-label="Food name"
+                  value={it.name}
+                  onChange={(e) =>
+                    setAiItems((prev) =>
+                      prev.map((row, j) =>
+                        j === idx ? { ...row, name: e.target.value } : row,
+                      ),
+                    )
+                  }
+                />
+                <span className={"badge b-" + it.confidence}>
+                  {it.confidence}
+                </span>
+              </div>
+              <input
+                aria-label="Estimated portion"
+                value={it.unit}
+                onChange={(e) =>
+                  setAiItems((prev) =>
+                    prev.map((row, j) =>
+                      j === idx ? { ...row, unit: e.target.value } : row,
+                    ),
+                  )
+                }
+              />
+              <div className="aiGrid">
+                {["kcal", "Carbs g", "Protein g", "Fat g"].map((lbl, ni) => (
+                  <label key={lbl}>
+                    {lbl}
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={it.n[ni]}
+                      onChange={(e) => {
+                        const val = Math.max(0, +e.target.value || 0);
+                        setAiItems((prev) =>
+                          prev.map((row, j) =>
+                            j === idx
+                              ? {
+                                  ...row,
+                                  n: row.n.map((v, k) => (k === ni ? val : v)),
+                                }
+                              : row,
+                          ),
+                        );
+                      }}
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
+          <button
+            className="primary"
+            style={{ width: "100%", marginTop: 14 }}
+            disabled={!selectedAI.length}
+            onClick={() => {
+              const t = nowTime();
+              const entries = selectedAI.map((it) => ({
+                name: it.name.trim() || "Scanned food",
+                unit: it.unit.trim() || "1 serving",
+                n: it.n,
+                qty: 1,
+                date,
+                time: t,
+                meal,
+              }));
+              save(
+                { diary: [...s.diary, ...entries] },
+                `Logged ${entries.length} item${entries.length === 1 ? "" : "s"}`,
+              );
+              close();
+            }}
+          >
+            <Check />
+            Log {selectedAI.length} item{selectedAI.length === 1 ? "" : "s"} (
+            {fmt(aiTotalCal)} kcal) to {s.meals[meal]}
+          </button>
+        </>
+      )}
+    </>
+  );
   const content: Record<string, ReactNode> = {
     "Log food": finder,
+    "AI photo scan": aiScanner,
     "Serving size": serving,
     "Quick add": labelForm(true),
     "Create food": labelForm(false),

@@ -958,3 +958,94 @@ img {
 :root[data-theme="dark"] .primary {
   color: #071913;
 }
+.aiBtn {
+  background: var(--green-soft);
+  color: var(--green);
+  padding: 12px 15px;
+  gap: 7px;
+  white-space: nowrap;
+  min-height: 44px;
+}
+.aiBtn:hover {
+  background: var(--surface-hover);
+}
+.fileBtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  border-radius: 11px;
+  padding: 11px 16px;
+  min-height: 44px;
+  font-weight: 600;
+  background: var(--green-soft);
+  color: var(--green);
+}
+.fileBtn.primary {
+  background: var(--green);
+  color: white;
+}
+:root[data-theme="dark"] .fileBtn.primary {
+  color: #071913;
+}
+.fileBtn input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  min-height: 0;
+}
+.aiCard {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  margin-top: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+.aiGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.aiGrid label {
+  font-size: 12px;
+  gap: 4px;
+}
+.aiGrid input {
+  padding: 8px;
+  min-height: 38px;
+  font-size: 14px;
+}
+.badge {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 4px 8px;
+  border-radius: 20px;
+  flex: none;
+}
+.b-high {
+  background: var(--green-soft);
+  color: var(--green);
+}
+.b-medium {
+  background: #fff2d9;
+  color: #b97516;
+}
+.b-low {
+  background: #ffece4;
+  color: #c95232;
+}
+:root[data-theme="dark"] .b-medium {
+  background: #332613;
+  color: #f3b55a;
+}
+:root[data-theme="dark"] .b-low {
+  background: #331e18;
+  color: #f59a7a;
+}
