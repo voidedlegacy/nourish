@@ -23,7 +23,8 @@ const state = {
   diary: [{ ...banana, qty: 2, date, meal: 0, time: "08:00" }],
 };
 test("USDA, portions and recipe division", () => {
-  assert.equal(db.length, 7793);
+  assert.equal(db.length, 7795);
+  assert.ok(localSearch(db, "kwik trip tenders").length >= 1);
   assert.equal(banana.n[0], 89);
   assert.deepEqual(total(state.diary, 2), banana.n);
 });
