@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.log
+usda.zip
+.DS_Store
+
+build.log
+preview.log
