@@ -1352,7 +1352,7 @@ function App({ start, db }: { start: State; db: Food[] }) {
             Provider
             <select name="provider" defaultValue={aiProvider}>
               <option value="gemini">
-                Google Gemini 2.5 Flash (Free tier available)
+                Google Gemini Flash (Latest · Free tier)
               </option>
               <option value="openai">OpenAI GPT-4o mini</option>
             </select>
@@ -1977,7 +1977,7 @@ function App({ start, db }: { start: State; db: Food[] }) {
                   )
                 }
               >
-                <option value="gemini">Google Gemini 2.5 Flash (Free)</option>
+                <option value="gemini">Google Gemini Flash (Latest · Free)</option>
                 <option value="openai">OpenAI GPT-4o mini</option>
               </select>
             </label>
@@ -2005,7 +2005,7 @@ function App({ start, db }: { start: State; db: Food[] }) {
       ) : (
         <div className="between" style={{ marginTop: 10 }}>
           <small>
-            Using {aiProvider === "gemini" ? "Gemini 2.5 Flash" : "GPT-4o mini"}
+            Using {aiProvider === "gemini" ? "Gemini Flash" : "GPT-4o mini"}
           </small>
           <button
             className="link"

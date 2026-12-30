@@ -110,33 +110,58 @@ export async function analyzeMealPhoto(opts: {
     : PROMPT;
 
   if (opts.provider === "gemini") {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(45000),
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { text: prompt },
-                {
-                  inline_data: {
-                    mime_type: opts.mimeType,
-                    data: opts.base64,
+    const callGemini = (model: string) =>
+      fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout(45000),
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [
+                  { text: prompt },
+                  {
+                    inline_data: {
+                      mime_type: opts.mimeType,
+                      data: opts.base64,
+                    },
                   },
-                },
-              ],
+                ],
+              },
+            ],
+            generationConfig: {
+              responseMimeType: "application/json",
+              temperature: 0.2,
             },
-          ],
-          generationConfig: {
-            responseMimeType: "application/json",
-            temperature: 0.2,
-          },
-        }),
-      },
-    );
+          }),
+        },
+      );
+
+    let res = await callGemini("gemini-flash-latest");
+    if (res.status === 404) {
+      const listRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`,
+        { signal: AbortSignal.timeout(15000) },
+      );
+      if (listRes.ok) {
+        const listData: {
+          models?: { name: string; supportedGenerationMethods?: string[] }[];
+        } = await listRes.json();
+        const fallback = listData.models
+          ?.filter(
+            (m) =>
+              m.supportedGenerationMethods?.includes("generateContent") &&
+              /gemini.*flash/i.test(m.name) &&
+              !/(tts|image|audio|live|embedding|lite)/i.test(m.name),
+          )
+          .map((m) => m.name.replace(/^models\//, ""))
+          .sort()
+          .reverse()[0];
+        if (fallback) res = await callGemini(fallback);
+      }
+    }
     if (!res.ok) {
       const errBody = await res.json().catch(() => null);
       const msg =
